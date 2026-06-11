@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14110b">
+<title>Tasador — Tasa tus coleccionables por foto</title>
+<style>
+  :root {
+    --fondo: #14110b;
+    --panel: #1f1a12;
+    --panel-claro: #2a2317;
+    --borde: #3d3422;
+    --oro: #d4a843;
+    --oro-claro: #f0d48a;
+    --marfil: #f5efe0;
+    --texto: #ece4d2;
+    --texto-suave: #a89c80;
+    --verde: #6fbf73;
+    --ambar: #e0b341;
+    --rojo: #e07a5f;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { font-size: 16px; }
+  body {
+    background: var(--fondo);
+    background-image: radial-gradient(ellipse at top, #221c10 0%, var(--fondo) 60%);
+    color: var(--texto);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+    border-bottom: 1px solid var(--borde);
+    position: sticky; top: 0; background: rgba(20,17,11,.92);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 10;
+  }
+  header h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.35rem; letter-spacing: .04em; color: var(--oro-claro);
+    font-weight: 600;
+  }
+  header h1 em { font-style: italic; color: var(--oro); }
+  .btn-ajustes {
+    background: none; border: 1px solid var(--borde); color: var(--texto-suave);
+    border-radius: 10px; padding: 8px 12px; font-size: .85rem; cursor: pointer;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 18px 48px; }
+  .pantalla { display: none; }
+  .pantalla.activa { display: block; animation: aparecer .25s ease; }
+  @keyframes aparecer { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  h2 {
+    font-family: Georgia, serif; font-weight: 600; font-size: 1.15rem;
+    color: var(--marfil); margin-bottom: 6px;
+  }
+  p.nota { color: var(--texto-suave); font-size: .85rem; line-height: 1.45; margin-bottom: 16px; }
+
+  .tarjeta {
+    background: var(--panel); border: 1px solid var(--borde);
+    border-radius: 16px; padding: 18px; margin-bottom: 16px;
+  }
+  label { display: block; font-size: .8rem; color: var(--texto-suave); margin: 14px 0 6px; letter-spacing: .03em; }
+  input[type="password"], input[type="text"] {
+    width: 100%; padding: 13px 14px; border-radius: 12px;
+    border: 1px solid var(--borde); background: var(--fondo); color: var(--texto);
+    font-size: 1rem;
+  }
+  input:focus { outline: none; border-color: var(--oro); }
+
+  .opciones-modelo { display: grid; gap: 8px; margin-top: 6px; }
+  .opcion-modelo {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px;
+    padding: 11px 13px; cursor: pointer; font-size: .9rem;
+  }
+  .opcion-modelo input { accent-color: var(--oro); width: auto; }
+  .opcion-modelo.sel { border-color: var(--oro); background: var(--panel-claro); }
+  .opcion-modelo small { display: block; color: var(--texto-suave); font-size: .75rem; }
+
+  .btn {
+    display: block; width: 100%; padding: 15px; border-radius: 14px; border: none;
+    font-size: 1.05rem; font-weight: 600; cursor: pointer; text-align: center;
+    margin-top: 14px; transition: transform .08s ease;
+  }
+  .btn:active { transform: scale(.98); }
+  .btn-oro { background: linear-gradient(135deg, var(--oro) 0%, #b8862f 100%); color: #1a1408; }
+  .btn-secundario { background: var(--panel-claro); color: var(--texto); border: 1px solid var(--borde); }
+  .btn-fantasma { background: none; color: var(--texto-suave); border: 1px dashed var(--borde); font-weight: 500; font-size: .9rem; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-enlace { background: none; border: none; color: var(--oro); font-size: .85rem; cursor: pointer; padding: 8px; margin-top: 4px; width: 100%; }
+
+  /* Captura */
+  .zona-fotos { display: flex; gap: 12px; margin-top: 6px; }
+  .marco-foto {
+    flex: 1; aspect-ratio: 3/4; border: 2px dashed var(--borde); border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: var(--texto-suave); font-size: .8rem; gap: 8px; cursor: pointer;
+    background-size: cover; background-position: center; overflow: hidden; position: relative;
+  }
+  .marco-foto.con-foto { border-style: solid; border-color: var(--oro); color: transparent; }
+  .marco-foto .icono { font-size: 1.8rem; }
+  .marco-foto .quitar {
+    position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.65); color: #fff;
+    border: none; border-radius: 50%; width: 28px; height: 28px; font-size: .9rem; cursor: pointer;
+    display: none;
+  }
+  .marco-foto.con-foto .quitar { display: block; }
+  input[type="file"] { display: none; }
+
+  /* Cargando */
+  .cargando { text-align: center; padding: 56px 0; }
+  .aro {
+    width: 64px; height: 64px; margin: 0 auto 24px; border-radius: 50%;
+    border: 4px solid var(--borde); border-top-color: var(--oro);
+    animation: girar 1s linear infinite;
+  }
+  @keyframes girar { to { transform: rotate(360deg); } }
+  .paso-actual { font-size: 1rem; color: var(--marfil); margin-bottom: 8px; }
+  .modelo-badge {
+    display: inline-block; font-size: .72rem; color: var(--texto-suave);
+    border: 1px solid var(--borde); border-radius: 999px; padding: 3px 10px; margin-top: 10px;
+  }
+
+  /* Slab */
+  .slab {
+    border-radius: 18px; padding: 4px;
+    background: linear-gradient(160deg, var(--oro-claro), var(--oro) 35%, #7a5c1d 80%, var(--oro-claro));
+    box-shadow: 0 12px 40px rgba(0,0,0,.5);
+    margin-bottom: 18px;
+  }
+  .slab-interior { background: var(--panel); border-radius: 15px; overflow: hidden; }
+  .slab-etiqueta {
+    background: var(--marfil); color: #2b2415; padding: 12px 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .slab-etiqueta .info { min-width: 0; }
+  .slab-etiqueta .nombre {
+    font-family: Georgia, serif; font-weight: 700; font-size: 1.02rem; line-height: 1.25;
+  }
+  .slab-etiqueta .detalle { font-size: .76rem; color: #6b5d3f; margin-top: 2px; }
+  .slab-grado {
+    flex-shrink: 0; text-align: center; border: 2px solid #2b2415; border-radius: 8px;
+    padding: 5px 9px; min-width: 64px;
+  }
+  .slab-grado .valor-grado { font-weight: 800; font-size: .82rem; line-height: 1.2; }
+  .slab-grado .tipo-grado { font-size: .58rem; letter-spacing: .06em; text-transform: uppercase; }
+  .slab-cuerpo { padding: 16px; }
+  .slab-foto {
+    width: 130px; margin: 0 auto 14px; border-radius: 8px; display: block;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  }
+  .filas-datos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 16px; }
+  .dato .k { font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: var(--texto-suave); }
+  .dato .v { font-size: .9rem; margin-top: 2px; }
+  .badge {
+    display: inline-block; font-size: .7rem; font-weight: 700; border-radius: 999px;
+    padding: 3px 10px; letter-spacing: .03em;
+  }
+  .badge.alta { background: rgba(111,191,115,.18); color: var(--verde); }
+  .badge.media { background: rgba(224,179,65,.18); color: var(--ambar); }
+  .badge.baja { background: rgba(224,122,95,.18); color: var(--rojo); }
+
+  .valoracion {
+    background: var(--fondo); border: 1px solid var(--borde); border-radius: 14px;
+    padding: 16px; text-align: center; margin-bottom: 14px;
+  }
+  .valoracion .titulo-val { font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--texto-suave); }
+  .valor-tipico {
+    font-family: Georgia, serif; font-size: 2.4rem; font-weight: 700; color: var(--oro-claro);
+    margin: 6px 0 2px;
+  }
+  .rango { font-size: .85rem; color: var(--texto-suave); }
+  .chip-recomendacion {
+    display: inline-block; margin-top: 12px; padding: 7px 16px; border-radius: 999px;
+    background: var(--panel-claro); border: 1px solid var(--oro); color: var(--oro-claro);
+    font-size: .85rem; font-weight: 600;
+  }
+  .justificacion { font-size: .85rem; color: var(--texto-suave); line-height: 1.5; margin-top: 10px; }
+
+  .enlaces-verificacion { display: flex; gap: 10px; margin-bottom: 4px; }
+  .enlaces-verificacion a {
+    flex: 1; text-align: center; padding: 11px; border-radius: 12px; font-size: .85rem;
+    border: 1px solid var(--borde); color: var(--texto); text-decoration: none;
+    background: var(--panel-claro);
+  }
+
+  /* Historial */
+  .seccion-historial { margin-top: 28px; }
+  .cabecera-historial { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .total-coleccion { font-size: .85rem; color: var(--oro-claro); font-weight: 600; }
+  .item-historial {
+    display: flex; align-items: center; gap: 12px; background: var(--panel);
+    border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+  }
+  .item-historial img { width: 42px; height: 56px; object-fit: cover; border-radius: 6px; }
+  .item-historial .nom { font-size: .88rem; font-weight: 600; }
+  .item-historial .sub { font-size: .72rem; color: var(--texto-suave); margin-top: 2px; }
+  .item-historial .val { margin-left: auto; font-family: Georgia, serif; color: var(--oro-claro); font-weight: 700; }
+  .vacio { font-size: .82rem; color: var(--texto-suave); text-align: center; padding: 14px 0; }
+
+  /* Error */
+  .panel-error {
+    background: rgba(224,122,95,.1); border: 1px solid rgba(224,122,95,.4);
+    border-radius: 14px; padding: 18px; text-align: center;
+  }
+  .panel-error .icono-error { font-size: 2rem; margin-bottom: 10px; }
+  .panel-error p { font-size: .95rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚖️ <em>Tasador</em></h1>
+  <button class="btn-ajustes" id="btnAjustes" hidden>⚙️ Ajustes</button>
+</header>
+
+<main>
+
+  <!-- ════ CONFIGURACIÓN ════ -->
+  <section id="pantalla-config" class="pantalla">
+    <div class="tarjeta">
+      <h2>Configuración</h2>
+      <p class="nota">
+        Para tasar tus coleccionables necesitas una API key de Anthropic.
+        Consíguela en <strong>console.anthropic.com</strong> → API Keys.<br><br>
+        🔒 Tu clave se guarda <strong>solo en este navegador</strong> (localStorage) y
+        únicamente se envía a la API de Anthropic. Nunca se sube a ningún otro sitio.
+      </p>
+      <label for="inputKey">API key de Anthropic</label>
+      <input type="password" id="inputKey" placeholder="sk-ant-..." autocomplete="off">
+
+      <label>Modelo por defecto</label>
+      <div class="opciones-modelo" id="opcionesModelo">
+        <label class="opcion-modelo">
+          <input type="radio" name="modelo" value="claude-haiku-4-5" checked>
+          <span>🪙 Económico (Haiku)<small>Rápido y barato. Ideal para el día a día.</small></span>
+        </label>
+        <label class="opcion-modelo">
+          <input type="radio" name="modelo" value="claude-sonnet-4-6">
+          <span>⚖️ Equilibrado (Sonnet)<small>Más precisión por algo más de coste.</small></span>
+        </label>
+        <label class="opcion-modelo">
+          <input type="radio" name="modelo" value="claude-opus-4-8">
+          <span>💎 Premium (Opus)<small>Máxima precisión para piezas valiosas.</small></span>
+        </label>
+      </div>
+
+      <button class="btn btn-oro" id="btnGuardarConfig">Guardar y empezar</button>
+      <p class="nota" id="errorConfig" style="color:var(--rojo); margin-top:10px;" hidden></p>
+    </div>
+  </section>
+
+  <!-- ════ INICIO / CAPTURA ════ -->
+  <section id="pantalla-inicio" class="pantalla">
+    <div class="tarjeta">
+      <h2>Tasa tu coleccionable</h2>
+      <p class="nota">Tarjetas deportivas, TCG, stickers Panini… Haz una foto nítida, con buena luz y el artículo ocupando casi todo el encuadre.</p>
+      <div class="zona-fotos">
+        <div class="marco-foto" id="marcoFrontal">
+          <span class="icono">📸</span>
+          <span>Foto frontal<br><small>(obligatoria)</small></span>
+          <button class="quitar" data-lado="frontal">✕</button>
+        </div>
+        <div class="marco-foto" id="marcoReverso">
+          <span class="icono">➕</span>
+          <span>Reverso<br><small>(opcional, mejora la identificación)</small></span>
+          <button class="quitar" data-lado="reverso">✕</button>
+        </div>
+      </div>
+      <input type="file" id="archivoFrontal" accept="image/*" capture="environment">
+      <input type="file" id="archivoReverso" accept="image/*" capture="environment">
+      <button class="btn btn-oro" id="btnTasar" disabled>Tasar ahora</button>
+    </div>
+
+    <div class="seccion-historial" id="seccionHistorial"></div>
+  </section>
+
+  <!-- ════ ANALIZANDO ════ -->
+  <section id="pantalla-cargando" class="pantalla">
+    <div class="cargando">
+      <div class="aro"></div>
+      <p class="paso-actual" id="pasoActual">Identificando el coleccionable…</p>
+      <p class="nota">Esto puede tardar hasta un minuto.</p>
+      <span class="modelo-badge" id="badgeModeloCarga"></span>
+    </div>
+  </section>
+
+  <!-- ════ RESULTADO ════ -->
+  <section id="pantalla-resultado" class="pantalla">
+    <div id="contenedorSlab"></div>
+    <div class="enlaces-verificacion" id="enlacesVerificacion"></div>
+    <button class="btn btn-secundario" id="btnPremium" hidden>💎 Volver a tasar con modelo premium</button>
+    <button class="btn btn-oro" id="btnOtra">📸 Tasar otra</button>
+  </section>
+
+  <!-- ════ ERROR ════ -->
+  <section id="pantalla-error" class="pantalla">
+    <div class="panel-error">
+      <div class="icono-error">⚠️</div>
+      <p id="mensajeError"></p>
+    </div>
+    <button class="btn btn-secundario" id="btnErrorKey" hidden>⚙️ Cambiar API key</button>
+    <button class="btn btn-oro" id="btnErrorVolver">Volver a intentarlo</button>
+  </section>
+
+</main>
+
+<script>
+'use strict';
+
+/* ─────────────────────────── Constantes ─────────────────────────── */
+const API_URL = 'https://api.anthropic.com/v1/messages';
+const MODELO_PREMIUM = 'claude-opus-4-8';
+const NOMBRES_MODELO = {
+  'claude-haiku-4-5': 'Económico (Haiku)',
+  'claude-sonnet-4-6': 'Equilibrado (Sonnet)',
+  'claude-opus-4-8': 'Premium (Opus)',
+};
+const CLAVE_KEY = 'tasador_api_key';
+const CLAVE_MODELO = 'tasador_modelo';
+const CLAVE_HISTORIAL = 'tasador_historial';
+const MAX_HISTORIAL = 20;
+const MAX_LADO_IMG = 1568;
+
+const ETIQUETAS_RECOMENDACION = {
+  vender_individual: '💵 Vender individual',
+  vender_lote: '📦 Vender en lote',
+  gradear: '🏆 Mandar a gradear',
+  guardar: '🗄️ Guardar',
+};
+
+/* ─────────────────────────── Estado ─────────────────────────── */
+const estado = {
+  fotos: { frontal: null, reverso: null }, // { base64, thumb }
+  resultado: null, // { ident, precios, modelo }
+};
+
+const $ = (id) => document.getElementById(id);
+
+/* ─────────────────────────── Navegación ─────────────────────────── */
+function mostrar(idPantalla) {
+  document.querySelectorAll('.pantalla').forEach((p) => p.classList.remove('activa'));
+  $(idPantalla).classList.add('activa');
+  $('btnAjustes').hidden = (idPantalla === 'pantalla-config');
+  window.scrollTo(0, 0);
+}
+
+/* ─────────────────────────── Configuración ─────────────────────────── */
+function abrirConfig() {
+  $('inputKey').value = localStorage.getItem(CLAVE_KEY) || '';
+  const modelo = localStorage.getItem(CLAVE_MODELO) || 'claude-haiku-4-5';
+  document.querySelectorAll('input[name="modelo"]').forEach((r) => {
+    r.checked = (r.value === modelo);
+    r.closest('.opcion-modelo').classList.toggle('sel', r.checked);
+  });
+  $('errorConfig').hidden = true;
+  mostrar('pantalla-config');
+}
+
+$('opcionesModelo').addEventListener('change', () => {
+  document.querySelectorAll('input[name="modelo"]').forEach((r) =>
+    r.closest('.opcion-modelo').classList.toggle('sel', r.checked));
+});
+
+$('btnGuardarConfig').addEventListener('click', () => {
+  const key = $('inputKey').value.trim();
+  if (!key.startsWith('sk-ant-') || key.length < 20) {
+    $('errorConfig').textContent = 'Esa clave no parece válida: debe empezar por "sk-ant-".';
+    $('errorConfig').hidden = false;
+    return;
+  }
+  localStorage.setItem(CLAVE_KEY, key);
+  localStorage.setItem(CLAVE_MODELO, document.querySelector('input[name="modelo"]:checked').value);
+  irAInicio();
+});
+
+$('btnAjustes').addEventListener('click', abrirConfig);
+
+/* ─────────────────────────── Fotos ─────────────────────────── */
+function procesarImagen(archivo) {
+  return new Promise((resolver, rechazar) => {
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const escala = Math.min(1, MAX_LADO_IMG / Math.max(img.width, img.height));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(img.width * escala);
+      lienzo.height = Math.round(img.height * escala);
+      lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      const dataUrl = lienzo.toDataURL('image/jpeg', 0.85);
+
+      const escalaThumb = 96 / Math.max(img.width, img.height);
+      const mini = document.createElement('canvas');
+      mini.width = Math.round(img.width * escalaThumb);
+      mini.height = Math.round(img.height * escalaThumb);
+      mini.getContext('2d').drawImage(img, 0, 0, mini.width, mini.height);
+
+      resolver({ base64: dataUrl.split(',')[1], dataUrl, thumb: mini.toDataURL('image/jpeg', 0.6) });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rechazar(new Error('imagen')); };
+    img.src = url;
+  });
+}
+
+function conectarFoto(lado, idMarco, idArchivo) {
+  const marco = $(idMarco);
+  const archivo = $(idArchivo);
+  marco.addEventListener('click', (e) => {
+    if (e.target.classList.contains('quitar')) return;
+    archivo.click();
+  });
+  archivo.addEventListener('change', async () => {
+    if (!archivo.files[0]) return;
+    try {
+      estado.fotos[lado] = await procesarImagen(archivo.files[0]);
+      marco.classList.add('con-foto');
+      marco.style.backgroundImage = `url(${estado.fotos[lado].dataUrl})`;
+    } catch {
+      alert('No se pudo leer esa imagen. Prueba con otra foto.');
+    }
+    archivo.value = '';
+    $('btnTasar').disabled = !estado.fotos.frontal;
+  });
+  marco.querySelector('.quitar').addEventListener('click', () => {
+    estado.fotos[lado] = null;
+    marco.classList.remove('con-foto');
+    marco.style.backgroundImage = '';
+    $('btnTasar').disabled = !estado.fotos.frontal;
+  });
+}
+conectarFoto('frontal', 'marcoFrontal', 'archivoFrontal');
+conectarFoto('reverso', 'marcoReverso', 'archivoReverso');
+
+/* ─────────────────────────── Llamadas a la API ─────────────────────────── */
+class ErrorAPI extends Error {
+  constructor(status, datos) {
+    super('error api');
+    this.status = status;
+    this.datos = datos;
+  }
+}
+
+async function llamarAPI(cuerpo) {
+  let respuesta;
+  try {
+    respuesta = await fetch(API_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': localStorage.getItem(CLAVE_KEY),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify(cuerpo),
+    });
+  } catch {
+    throw new ErrorAPI(0, null); // fallo de red / CORS
+  }
+  let datos = null;
+  try { datos = await respuesta.json(); } catch { /* cuerpo no JSON */ }
+  if (!respuesta.ok) throw new ErrorAPI(respuesta.status, datos);
+  return datos;
+}
+
+function traducirError(err) {
+  if (!(err instanceof ErrorAPI)) {
+    return { mensaje: 'Ha ocurrido un error inesperado. Inténtalo de nuevo.', esKey: false };
+  }
+  const mensajeApi = err.datos?.error?.message || '';
+  if (err.status === 0) {
+    return { mensaje: 'Sin conexión con la API. Comprueba tu conexión a internet e inténtalo de nuevo.', esKey: false };
+  }
+  if (err.status === 401) {
+    return { mensaje: 'API key inválida. Revísala y vuelve a guardarla en los ajustes.', esKey: true };
+  }
+  if (err.status === 400 && /credit balance/i.test(mensajeApi)) {
+    return { mensaje: 'Tu cuenta de Anthropic no tiene créditos. Recarga saldo en console.anthropic.com y vuelve a intentarlo.', esKey: false };
+  }
+  if (err.status === 429) {
+    return { mensaje: 'Demasiadas peticiones seguidas. Espera un momento y vuelve a intentarlo.', esKey: false };
+  }
+  if (err.status === 529 || err.status >= 500) {
+    return { mensaje: 'El servicio de Anthropic está saturado en este momento. Inténtalo de nuevo en unos minutos.', esKey: false };
+  }
+  return { mensaje: `La API devolvió un error (${err.status}). ${mensajeApi}`, esKey: false };
+}
+
+function extraerTextoFinal(respuesta) {
+  const bloques = (respuesta.content || []).filter((b) => b.type === 'text');
+  return bloques.length ? bloques[bloques.length - 1].text : '';
+}
+
+function extraerJSON(texto) {
+  const limpio = texto.replace(/```json|```/g, '').trim();
+  try { return JSON.parse(limpio); } catch { /* sigue */ }
+  const inicio = limpio.indexOf('{');
+  const fin = limpio.lastIndexOf('}');
+  if (inicio >= 0 && fin > inicio) {
+    return JSON.parse(limpio.slice(inicio, fin + 1));
+  }
+  throw new Error('sin json');
+}
+
+/* ── Llamada 1: identificación por visión (JSON garantizado por schema) ── */
+const ESQUEMA_IDENTIFICACION = {
+  type: 'object',
+  properties: {
+    legible: { type: 'boolean' },
+    motivo_ilegible: { type: ['string', 'null'] },
+    categoria: { type: 'string' },
+    nombre: { type: 'string' },
+    anio: { type: 'string' },
+    marca_set: { type: 'string' },
+    numero: { type: 'string' },
+    variante_paralelo: { type: 'string' },
+    condicion_estimada: { type: 'string' },
+    confianza: { type: 'string', enum: ['alta', 'media', 'baja'] },
+    frase_busqueda: { type: 'string' },
+  },
+  required: ['legible', 'motivo_ilegible', 'categoria', 'nombre', 'anio', 'marca_set',
+             'numero', 'variante_paralelo', 'condicion_estimada', 'confianza', 'frase_busqueda'],
+  additionalProperties: false,
+};
+
+async function identificar(modelo) {
+  const contenido = [];
+  for (const lado of ['frontal', 'reverso']) {
+    if (estado.fotos[lado]) {
+      contenido.push({
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/jpeg', data: estado.fotos[lado].base64 },
+      });
+    }
+  }
+  contenido.push({
+    type: 'text',
+    text: `Eres un experto tasador de coleccionables (tarjetas deportivas, TCG como Pokémon/Magic/Yu-Gi-Oh, stickers Panini, cómics, monedas, etc.).
+Identifica el artículo de la(s) foto(s)${estado.fotos.reverso ? ' (frontal y reverso)' : ''} y responde en español.
+
+- Si la foto está borrosa, oscura o no se distingue un coleccionable, devuelve legible=false y explica el motivo en motivo_ilegible.
+- Si es legible: legible=true y motivo_ilegible=null.
+- "condicion_estimada": estado visual aparente (p. ej. "Mint aparente", "Esquinas tocadas", "Centrado regular") con la cautela de que es solo por foto.
+- "confianza": alta/media/baja según lo seguro que estés de la identificación exacta.
+- "frase_busqueda": la frase EN INGLÉS que un coleccionista usaría para buscar ventas de este artículo exacto en eBay (jugador/personaje, año, set, número, variante). Sin la palabra "card" duplicada ni condición.
+- Usa "Desconocido" en los campos que no puedas determinar.`,
+  });
+
+  const respuesta = await llamarAPI({
+    model: modelo,
+    max_tokens: 2048,
+    messages: [{ role: 'user', content: contenido }],
+    output_config: { format: { type: 'json_schema', schema: ESQUEMA_IDENTIFICACION } },
+  });
+  if (respuesta.stop_reason === 'refusal') throw new Error('refusal');
+  return extraerJSON(extraerTextoFinal(respuesta));
+}
+
+/* ── Llamada 2: búsqueda de precios con web_search ── */
+async function buscarPrecios(modelo, ident) {
+  const promptUsuario = {
+    role: 'user',
+    content: `Eres un experto en precios de mercado de coleccionables. Investiga el valor de venta ACTUAL de este artículo usando la búsqueda web:
+
+${JSON.stringify(ident, null, 2)}
+
+Busca ventas recientes COMPLETADAS (no anuncios activos): resultados de "eBay sold" y 130point.com para la frase "${ident.frase_busqueda}". Ten en cuenta la condición estimada (${ident.condicion_estimada}) al elegir comparables sin gradear, salvo que la recomendación sea gradear.
+
+Cuando termines, responde ÚNICAMENTE con este JSON (sin texto antes ni después, sin markdown):
+{
+  "valor_bajo": <número, venta baja realista>,
+  "valor_tipico": <número, precio de venta más probable>,
+  "valor_alto": <número, venta alta realista>,
+  "moneda": "USD" | "EUR",
+  "recomendacion": "vender_individual" | "vender_lote" | "gradear" | "guardar",
+  "justificacion": "<1-2 frases en español: por qué ese rango y esa recomendación>"
+}
+
+Criterio de recomendación: "vender_lote" si vale poco (≲5), "vender_individual" si tiene valor por sí sola, "gradear" si en alta condición el gradeo multiplicaría el valor, "guardar" si el mercado está al alza o la venta no compensa ahora.`,
+  };
+
+  let mensajes = [promptUsuario];
+  let respuesta;
+  for (let intento = 0; intento < 6; intento++) {
+    respuesta = await llamarAPI({
+      model: modelo,
+      max_tokens: 4096,
+      tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }],
+      messages: mensajes,
+    });
+    if (respuesta.stop_reason !== 'pause_turn') break;
+    // El bucle de búsqueda del servidor se pausó: reenviar para que continúe
+    mensajes = [promptUsuario, { role: 'assistant', content: respuesta.content }];
+  }
+  if (respuesta.stop_reason === 'refusal') throw new Error('refusal');
+  return extraerJSON(extraerTextoFinal(respuesta));
+}
+
+/* ─────────────────────────── Flujo de tasación ─────────────────────────── */
+async function tasar(modelo) {
+  $('badgeModeloCarga').textContent = `Modelo: ${NOMBRES_MODELO[modelo] || modelo}`;
+  $('pasoActual').textContent = 'Identificando el coleccionable…';
+  mostrar('pantalla-cargando');
+  try {
+    const ident = await identificar(modelo);
+    if (!ident.legible) {
+      mostrarError(
+        `La foto está borrosa o no se distingue el artículo${ident.motivo_ilegible ? ` (${ident.motivo_ilegible})` : ''}. ` +
+        'Prueba de nuevo con más luz, mejor enfoque y el artículo ocupando todo el encuadre.',
+        false,
+      );
+      return;
+    }
+    $('pasoActual').textContent = 'Buscando precios de venta recientes…';
+    const precios = await buscarPrecios(modelo, ident);
+    estado.resultado = { ident, precios, modelo };
+    guardarEnHistorial(estado.resultado);
+    pintarResultado();
+    mostrar('pantalla-resultado');
+  } catch (err) {
+    if (err.message === 'refusal') {
+      mostrarError('No se pudo analizar esta imagen. Prueba con otra foto.', false);
+      return;
+    }
+    if (err instanceof ErrorAPI) {
+      const { mensaje, esKey } = traducirError(err);
+      mostrarError(mensaje, esKey);
+      return;
+    }
+    mostrarError('No se pudo interpretar la respuesta del modelo. Vuelve a intentarlo.', false);
+  }
+}
+
+$('btnTasar').addEventListener('click', () => {
+  tasar(localStorage.getItem(CLAVE_MODELO) || 'claude-haiku-4-5');
+});
+$('btnPremium').addEventListener('click', () => tasar(MODELO_PREMIUM));
+$('btnOtra').addEventListener('click', irAInicio);
+
+/* ─────────────────────────── Resultado (slab) ─────────────────────────── */
+function formatearValor(n, moneda) {
+  const simbolo = moneda === 'EUR' ? '€' : '$';
+  const num = Number(n);
+  const texto = num >= 100 ? Math.round(num).toLocaleString('es-ES') : num.toLocaleString('es-ES', { maximumFractionDigits: 2 });
+  return moneda === 'EUR' ? `${texto} ${simbolo}` : `${simbolo}${texto}`;
+}
+
+function esc(t) {
+  const div = document.createElement('div');
+  div.textContent = String(t ?? '');
+  return div.innerHTML;
+}
+
+function pintarResultado() {
+  const { ident, precios, modelo } = estado.resultado;
+  const sub = [ident.anio, ident.marca_set, ident.numero !== 'Desconocido' ? `#${ident.numero}` : null]
+    .filter((x) => x && x !== 'Desconocido').join(' · ');
+
+  $('contenedorSlab').innerHTML = `
+  <div class="slab">
+    <div class="slab-interior">
+      <div class="slab-etiqueta">
+        <div class="info">
+          <div class="nombre">${esc(ident.nombre)}</div>
+          <div class="detalle">${esc(sub)}${ident.variante_paralelo && ident.variante_paralelo !== 'Desconocido' ? ' · ' + esc(ident.variante_paralelo) : ''}</div>
+        </div>
+        <div class="slab-grado">
+          <div class="valor-grado">${esc(ident.condicion_estimada)}</div>
+          <div class="tipo-grado">est. visual</div>
+        </div>
+      </div>
+      <div class="slab-cuerpo">
+        <img class="slab-foto" src="${estado.fotos.frontal.dataUrl}" alt="Foto del coleccionable">
+        <div class="filas-datos">
+          <div class="dato"><div class="k">Categoría</div><div class="v">${esc(ident.categoria)}</div></div>
+          <div class="dato"><div class="k">Confianza</div><div class="v"><span class="badge ${esc(ident.confianza)}">${esc(ident.confianza)}</span></div></div>
+          <div class="dato"><div class="k">Marca / Set</div><div class="v">${esc(ident.marca_set)}</div></div>
+          <div class="dato"><div class="k">Modelo usado</div><div class="v">${esc(NOMBRES_MODELO[modelo] || modelo)}</div></div>
+        </div>
+        <div class="valoracion">
+          <div class="titulo-val">Valor de venta estimado</div>
+          <div class="valor-tipico">${formatearValor(precios.valor_tipico, precios.moneda)}</div>
+          <div class="rango">Rango: ${formatearValor(precios.valor_bajo, precios.moneda)} – ${formatearValor(precios.valor_alto, precios.moneda)}</div>
+          <div class="chip-recomendacion">${ETIQUETAS_RECOMENDACION[precios.recomendacion] || esc(precios.recomendacion)}</div>
+          <p class="justificacion">${esc(precios.justificacion)}</p>
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+  const frase = encodeURIComponent(ident.frase_busqueda);
+  $('enlacesVerificacion').innerHTML = `
+    <a href="https://www.ebay.com/sch/i.html?_nkw=${frase}&LH_Sold=1&LH_Complete=1" target="_blank" rel="noopener">🛒 Vendidos en eBay</a>
+    <a href="https://130point.com/sales/?query=${frase}" target="_blank" rel="noopener">📈 130point</a>`;
+
+  $('btnPremium').hidden = (modelo === MODELO_PREMIUM);
+}
+
+/* ─────────────────────────── Historial ─────────────────────────── */
+function leerHistorial() {
+  try { return JSON.parse(localStorage.getItem(CLAVE_HISTORIAL)) || []; } catch { return []; }
+}
+
+function guardarEnHistorial(resultado) {
+  const historial = leerHistorial();
+  historial.unshift({
+    thumb: estado.fotos.frontal.thumb,
+    nombre: resultado.ident.nombre,
+    detalle: [resultado.ident.anio, resultado.ident.marca_set].filter((x) => x && x !== 'Desconocido').join(' · '),
+    valor: Number(resultado.precios.valor_tipico) || 0,
+    moneda: resultado.precios.moneda,
+    fecha: new Date().toISOString().slice(0, 10),
+    modelo: resultado.modelo,
+  });
+  try {
+    localStorage.setItem(CLAVE_HISTORIAL, JSON.stringify(historial.slice(0, MAX_HISTORIAL)));
+  } catch { /* localStorage lleno: no pasa nada, el historial es opcional */ }
+}
+
+function pintarHistorial() {
+  const historial = leerHistorial();
+  const cont = $('seccionHistorial');
+  if (!historial.length) {
+    cont.innerHTML = '';
+    return;
+  }
+  const totales = {};
+  historial.forEach((h) => { totales[h.moneda] = (totales[h.moneda] || 0) + h.valor; });
+  const textoTotal = Object.entries(totales).map(([m, v]) => formatearValor(v, m)).join(' + ');
+
+  cont.innerHTML = `
+    <div class="cabecera-historial">
+      <h2>Historial</h2>
+      <span class="total-coleccion">Total: ${textoTotal}</span>
+    </div>
+    ${historial.map((h) => `
+      <div class="item-historial">
+        <img src="${h.thumb}" alt="">
+        <div>
+          <div class="nom">${esc(h.nombre)}</div>
+          <div class="sub">${esc(h.detalle)} · ${esc(h.fecha)}</div>
+        </div>
+        <div class="val">${formatearValor(h.valor, h.moneda)}</div>
+      </div>`).join('')}
+    <button class="btn-enlace" id="btnBorrarHistorial">Borrar historial</button>`;
+
+  $('btnBorrarHistorial').addEventListener('click', () => {
+    if (confirm('¿Borrar todo el historial de tasaciones?')) {
+      localStorage.removeItem(CLAVE_HISTORIAL);
+      pintarHistorial();
+    }
+  });
+}
+
+/* ─────────────────────────── Errores e inicio ─────────────────────────── */
+function mostrarError(mensaje, esKey) {
+  $('mensajeError').textContent = mensaje;
+  $('btnErrorKey').hidden = !esKey;
+  mostrar('pantalla-error');
+}
+// Tras un error se conservan las fotos para reintentar sin volver a fotografiar
+$('btnErrorVolver').addEventListener('click', () => irAInicio(false));
+$('btnErrorKey').addEventListener('click', abrirConfig);
+
+function irAInicio(limpiarFotos = true) {
+  if (limpiarFotos) {
+    estado.fotos = { frontal: null, reverso: null };
+    estado.resultado = null;
+  }
+  [['frontal', 'marcoFrontal'], ['reverso', 'marcoReverso']].forEach(([lado, id]) => {
+    const conFoto = Boolean(estado.fotos[lado]);
+    $(id).classList.toggle('con-foto', conFoto);
+    $(id).style.backgroundImage = conFoto ? `url(${estado.fotos[lado].dataUrl})` : '';
+  });
+  $('btnTasar').disabled = !estado.fotos.frontal;
+  pintarHistorial();
+  mostrar('pantalla-inicio');
+}
+
+/* ─────────────────────────── Arranque ─────────────────────────── */
+if (localStorage.getItem(CLAVE_KEY)) {
+  irAInicio();
+} else {
+  abrirConfig();
+}
+</script>
+</body>
+</html>
