@@ -182,9 +182,9 @@
   }
   .justificacion { font-size: .85rem; color: var(--texto-suave); line-height: 1.5; margin-top: 10px; }
 
-  .enlaces-verificacion { display: flex; gap: 10px; margin-bottom: 4px; }
+  .enlaces-verificacion { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 4px; }
   .enlaces-verificacion a {
-    flex: 1; text-align: center; padding: 11px; border-radius: 12px; font-size: .85rem;
+    flex: 1 1 30%; min-width: 110px; text-align: center; padding: 11px; border-radius: 12px; font-size: .85rem;
     border: 1px solid var(--borde); color: var(--texto); text-decoration: none;
     background: var(--panel-claro);
   }
@@ -226,10 +226,12 @@
     <div class="tarjeta">
       <h2>Configuración</h2>
       <p class="nota">
-        Para tasar tus coleccionables necesitas una API key de Anthropic.
+        La <strong>tasación automática por foto</strong> usa la API de Anthropic y necesita una API key.
         Consíguela en <strong>console.anthropic.com</strong> → API Keys.<br><br>
         🔒 Tu clave se guarda <strong>solo en este navegador</strong> (localStorage) y
-        únicamente se envía a la API de Anthropic. Nunca se sube a ningún otro sitio.
+        únicamente se envía a la API de Anthropic. Nunca se sube a ningún otro sitio.<br><br>
+        ¿Sin clave? También puedes <strong>buscar comparables por enlaces</strong> (eBay vendidos,
+        130point, Cardmarket) escribiendo tú la descripción del artículo.
       </p>
       <label for="inputKey">API key de Anthropic</label>
       <input type="password" id="inputKey" placeholder="sk-ant-..." autocomplete="off">
@@ -251,6 +253,7 @@
       </div>
 
       <button class="btn btn-oro" id="btnGuardarConfig">Guardar y empezar</button>
+      <button class="btn-enlace" id="btnSinKey">Continuar sin API key →</button>
       <p class="nota" id="errorConfig" style="color:var(--rojo); margin-top:10px;" hidden></p>
     </div>
   </section>
@@ -275,6 +278,18 @@
       <input type="file" id="archivoFrontal" accept="image/*" capture="environment">
       <input type="file" id="archivoReverso" accept="image/*" capture="environment">
       <button class="btn btn-oro" id="btnTasar" disabled>Tasar ahora</button>
+    </div>
+
+    <div class="tarjeta">
+      <h2>🔎 Buscar comparables</h2>
+      <p class="nota" style="margin-bottom:0;">Consulta ventas reales tú mismo, sin API key. Escribe jugador o personaje, año, set y número (mejor en inglés).</p>
+      <label for="inputComparables">Artículo a buscar</label>
+      <input type="text" id="inputComparables" placeholder="Ej.: 2004 Panini Megacracks Messi 71" autocomplete="off">
+      <div class="enlaces-verificacion" style="margin-top:14px; margin-bottom:0;">
+        <a id="cmpEbay" href="#" target="_blank" rel="noopener">🛒 eBay vendidos</a>
+        <a id="cmp130" href="#" target="_blank" rel="noopener">📈 130point</a>
+        <a id="cmpCardmarket" href="#" target="_blank" rel="noopener">🃏 Cardmarket</a>
+      </div>
     </div>
 
     <div class="seccion-historial" id="seccionHistorial"></div>
@@ -425,17 +440,49 @@ function conectarFoto(lado, idMarco, idArchivo) {
       alert('No se pudo leer esa imagen. Prueba con otra foto.');
     }
     archivo.value = '';
-    $('btnTasar').disabled = !estado.fotos.frontal;
+    actualizarBotonTasar();
   });
   marco.querySelector('.quitar').addEventListener('click', () => {
     estado.fotos[lado] = null;
     marco.classList.remove('con-foto');
     marco.style.backgroundImage = '';
-    $('btnTasar').disabled = !estado.fotos.frontal;
+    actualizarBotonTasar();
   });
 }
 conectarFoto('frontal', 'marcoFrontal', 'archivoFrontal');
 conectarFoto('reverso', 'marcoReverso', 'archivoReverso');
+
+// Sin key, el botón explica que la tasación con IA la necesita y lleva a ajustes
+function actualizarBotonTasar() {
+  const hayKey = Boolean(localStorage.getItem(CLAVE_KEY));
+  const btn = $('btnTasar');
+  if (!hayKey) {
+    btn.textContent = '🔑 Añadir API key para tasar con IA';
+    btn.disabled = false;
+  } else {
+    btn.textContent = 'Tasar ahora';
+    btn.disabled = !estado.fotos.frontal;
+  }
+}
+
+/* ── Comparables por enlaces (no requiere API key) ── */
+const SITIOS_COMPARABLES = {
+  cmpEbay: (q) => `https://www.ebay.com/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1`,
+  cmp130: (q) => `https://130point.com/sales/?query=${q}`,
+  cmpCardmarket: (q) => `https://www.cardmarket.com/es/Search?searchString=${q}`,
+};
+Object.entries(SITIOS_COMPARABLES).forEach(([id, plantilla]) => {
+  $(id).addEventListener('click', function (e) {
+    const consulta = $('inputComparables').value.trim();
+    if (!consulta) {
+      e.preventDefault();
+      $('inputComparables').focus();
+      $('inputComparables').placeholder = 'Escribe primero qué buscar…';
+      return;
+    }
+    this.href = plantilla(encodeURIComponent(consulta));
+  });
+});
 
 /* ─────────────────────────── Llamadas a la API ─────────────────────────── */
 class ErrorAPI extends Error {
@@ -603,6 +650,10 @@ Criterio de recomendación: "vender_lote" si vale poco (≲5), "vender_individua
 
 /* ─────────────────────────── Flujo de tasación ─────────────────────────── */
 async function tasar(modelo) {
+  if (!localStorage.getItem(CLAVE_KEY)) {
+    abrirConfig();
+    return;
+  }
   $('badgeModeloCarga').textContent = `Modelo: ${NOMBRES_MODELO[modelo] || modelo}`;
   $('pasoActual').textContent = 'Identificando el coleccionable…';
   mostrar('pantalla-cargando');
@@ -637,6 +688,10 @@ async function tasar(modelo) {
 }
 
 $('btnTasar').addEventListener('click', () => {
+  if (!localStorage.getItem(CLAVE_KEY)) {
+    abrirConfig();
+    return;
+  }
   tasar(localStorage.getItem(CLAVE_MODELO) || 'claude-haiku-4-5');
 });
 $('btnPremium').addEventListener('click', () => tasar(MODELO_PREMIUM));
@@ -777,17 +832,17 @@ function irAInicio(limpiarFotos = true) {
     $(id).classList.toggle('con-foto', conFoto);
     $(id).style.backgroundImage = conFoto ? `url(${estado.fotos[lado].dataUrl})` : '';
   });
-  $('btnTasar').disabled = !estado.fotos.frontal;
+  actualizarBotonTasar();
   pintarHistorial();
   mostrar('pantalla-inicio');
 }
 
+$('btnSinKey').addEventListener('click', () => irAInicio(false));
+
 /* ─────────────────────────── Arranque ─────────────────────────── */
-if (localStorage.getItem(CLAVE_KEY)) {
-  irAInicio();
-} else {
-  abrirConfig();
-}
+// La app funciona sin API key (búsqueda de comparables por enlaces);
+// la tasación con IA pedirá la clave cuando haga falta.
+irAInicio();
 </script>
 </body>
 </html>

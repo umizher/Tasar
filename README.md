@@ -13,6 +13,10 @@ Haces una foto → la app identifica el artículo (nombre, año, set, número, v
 - **Modelos**: por defecto usa el modo económico (Haiku). En ajustes puedes elegir Sonnet u Opus, y en cualquier resultado puedes pulsar *"Volver a tasar con modelo premium"* para repetir la tasación con Opus sin volver a fotografiar.
 - **Extras**: foto del reverso opcional (mejora la identificación), enlaces para verificar los precios con tus propios ojos en eBay y 130point, e historial local de tasaciones con el total de tu colección.
 
+## ¿Y sin API key?
+
+La app también funciona **sin clave**: en la sección **"🔎 Buscar comparables"** escribes la descripción del artículo (jugador o personaje, año, set y número — mejor en inglés) y la app te abre las búsquedas de **ventas reales** en eBay (vendidos), 130point y Cardmarket para que compares precios tú mismo. Lo que sí requiere API key es la tasación automática por foto con IA.
+
 ## 🔑 La API key
 
 1. Crea una cuenta en [console.anthropic.com](https://console.anthropic.com) y añade algo de saldo (cada tasación cuesta céntimos).
