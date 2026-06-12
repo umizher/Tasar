@@ -4,8 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#14110b">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <title>Tasador — Tasa tus coleccionables por foto</title>
 <style>
   :root {
@@ -23,6 +27,8 @@
     --rojo: #e07a5f;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* Las clases con display propio (.btn, etc.) no deben pisar el atributo hidden */
+  [hidden] { display: none !important; }
   html { font-size: 16px; }
   body {
     background: var(--fondo);
@@ -252,6 +258,18 @@
         </label>
       </div>
 
+      <label>Moneda preferida</label>
+      <div class="opciones-modelo" id="opcionesMoneda" style="grid-template-columns: 1fr 1fr;">
+        <label class="opcion-modelo">
+          <input type="radio" name="moneda" value="EUR" checked>
+          <span>€ Euros</span>
+        </label>
+        <label class="opcion-modelo">
+          <input type="radio" name="moneda" value="USD">
+          <span>$ Dólares</span>
+        </label>
+      </div>
+
       <button class="btn btn-oro" id="btnGuardarConfig">Guardar y empezar</button>
       <button class="btn-enlace" id="btnSinKey">Continuar sin API key →</button>
       <p class="nota" id="errorConfig" style="color:var(--rojo); margin-top:10px;" hidden></p>
@@ -302,6 +320,7 @@
       <p class="paso-actual" id="pasoActual">Identificando el coleccionable…</p>
       <p class="nota">Esto puede tardar hasta un minuto.</p>
       <span class="modelo-badge" id="badgeModeloCarga"></span>
+      <button class="btn btn-fantasma" id="btnCancelar" style="max-width: 220px; margin: 28px auto 0;">✕ Cancelar</button>
     </div>
   </section>
 
@@ -309,6 +328,7 @@
   <section id="pantalla-resultado" class="pantalla">
     <div id="contenedorSlab"></div>
     <div class="enlaces-verificacion" id="enlacesVerificacion"></div>
+    <button class="btn btn-secundario" id="btnCompartir">📤 Compartir tasación</button>
     <button class="btn btn-secundario" id="btnPremium" hidden>💎 Volver a tasar con modelo premium</button>
     <button class="btn btn-oro" id="btnOtra">📸 Tasar otra</button>
   </section>
@@ -338,6 +358,7 @@ const NOMBRES_MODELO = {
 };
 const CLAVE_KEY = 'tasador_api_key';
 const CLAVE_MODELO = 'tasador_modelo';
+const CLAVE_MONEDA = 'tasador_moneda';
 const CLAVE_HISTORIAL = 'tasador_historial';
 const MAX_HISTORIAL = 20;
 const MAX_LADO_IMG = 1568;
@@ -366,21 +387,25 @@ function mostrar(idPantalla) {
 }
 
 /* ─────────────────────────── Configuración ─────────────────────────── */
+function marcarSeleccion(nombreGrupo) {
+  document.querySelectorAll(`input[name="${nombreGrupo}"]`).forEach((r) =>
+    r.closest('.opcion-modelo').classList.toggle('sel', r.checked));
+}
+
 function abrirConfig() {
   $('inputKey').value = localStorage.getItem(CLAVE_KEY) || '';
   const modelo = localStorage.getItem(CLAVE_MODELO) || 'claude-haiku-4-5';
-  document.querySelectorAll('input[name="modelo"]').forEach((r) => {
-    r.checked = (r.value === modelo);
-    r.closest('.opcion-modelo').classList.toggle('sel', r.checked);
-  });
+  document.querySelectorAll('input[name="modelo"]').forEach((r) => { r.checked = (r.value === modelo); });
+  const moneda = localStorage.getItem(CLAVE_MONEDA) || 'EUR';
+  document.querySelectorAll('input[name="moneda"]').forEach((r) => { r.checked = (r.value === moneda); });
+  marcarSeleccion('modelo');
+  marcarSeleccion('moneda');
   $('errorConfig').hidden = true;
   mostrar('pantalla-config');
 }
 
-$('opcionesModelo').addEventListener('change', () => {
-  document.querySelectorAll('input[name="modelo"]').forEach((r) =>
-    r.closest('.opcion-modelo').classList.toggle('sel', r.checked));
-});
+$('opcionesModelo').addEventListener('change', () => marcarSeleccion('modelo'));
+$('opcionesMoneda').addEventListener('change', () => marcarSeleccion('moneda'));
 
 $('btnGuardarConfig').addEventListener('click', () => {
   const key = $('inputKey').value.trim();
@@ -391,7 +416,12 @@ $('btnGuardarConfig').addEventListener('click', () => {
   }
   localStorage.setItem(CLAVE_KEY, key);
   localStorage.setItem(CLAVE_MODELO, document.querySelector('input[name="modelo"]:checked').value);
+  localStorage.setItem(CLAVE_MONEDA, document.querySelector('input[name="moneda"]:checked').value);
   irAInicio();
+});
+
+$('inputKey').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('btnGuardarConfig').click();
 });
 
 $('btnAjustes').addEventListener('click', abrirConfig);
@@ -416,7 +446,20 @@ function procesarImagen(archivo) {
       mini.height = Math.round(img.height * escalaThumb);
       mini.getContext('2d').drawImage(img, 0, 0, mini.width, mini.height);
 
-      resolver({ base64: dataUrl.split(',')[1], dataUrl, thumb: mini.toDataURL('image/jpeg', 0.6) });
+      // Versión intermedia para poder reabrir el slab desde el historial
+      // sin guardar la foto completa en localStorage
+      const escalaMedia = Math.min(1, 320 / Math.max(img.width, img.height));
+      const medio = document.createElement('canvas');
+      medio.width = Math.round(img.width * escalaMedia);
+      medio.height = Math.round(img.height * escalaMedia);
+      medio.getContext('2d').drawImage(img, 0, 0, medio.width, medio.height);
+
+      resolver({
+        base64: dataUrl.split(',')[1],
+        dataUrl,
+        thumb: mini.toDataURL('image/jpeg', 0.6),
+        media: medio.toDataURL('image/jpeg', 0.7),
+      });
     };
     img.onerror = () => { URL.revokeObjectURL(url); rechazar(new Error('imagen')); };
     img.src = url;
@@ -483,6 +526,11 @@ Object.entries(SITIOS_COMPARABLES).forEach(([id, plantilla]) => {
     this.href = plantilla(encodeURIComponent(consulta));
   });
 });
+$('inputComparables').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const consulta = $('inputComparables').value.trim();
+  if (consulta) window.open(SITIOS_COMPARABLES.cmpEbay(encodeURIComponent(consulta)), '_blank', 'noopener');
+});
 
 /* ─────────────────────────── Llamadas a la API ─────────────────────────── */
 class ErrorAPI extends Error {
@@ -492,6 +540,8 @@ class ErrorAPI extends Error {
     this.datos = datos;
   }
 }
+
+let controladorActual = null; // AbortController de la tasación en curso
 
 async function llamarAPI(cuerpo) {
   let respuesta;
@@ -505,8 +555,10 @@ async function llamarAPI(cuerpo) {
         'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify(cuerpo),
+      signal: controladorActual?.signal,
     });
-  } catch {
+  } catch (e) {
+    if (e.name === 'AbortError') throw e; // cancelado por el usuario
     throw new ErrorAPI(0, null); // fallo de red / CORS
   }
   let datos = null;
@@ -610,6 +662,7 @@ Identifica el artículo de la(s) foto(s)${estado.fotos.reverso ? ' (frontal y re
 
 /* ── Llamada 2: búsqueda de precios con web_search ── */
 async function buscarPrecios(modelo, ident) {
+  const moneda = localStorage.getItem(CLAVE_MONEDA) || 'EUR';
   const promptUsuario = {
     role: 'user',
     content: `Eres un experto en precios de mercado de coleccionables. Investiga el valor de venta ACTUAL de este artículo usando la búsqueda web:
@@ -623,11 +676,12 @@ Cuando termines, responde ÚNICAMENTE con este JSON (sin texto antes ni después
   "valor_bajo": <número, venta baja realista>,
   "valor_tipico": <número, precio de venta más probable>,
   "valor_alto": <número, venta alta realista>,
-  "moneda": "USD" | "EUR",
+  "moneda": "${moneda}",
   "recomendacion": "vender_individual" | "vender_lote" | "gradear" | "guardar",
   "justificacion": "<1-2 frases en español: por qué ese rango y esa recomendación>"
 }
 
+Expresa los tres valores en ${moneda}: si los comparables están en otra divisa, conviértelos al tipo de cambio actual.
 Criterio de recomendación: "vender_lote" si vale poco (≲5), "vender_individual" si tiene valor por sí sola, "gradear" si en alta condición el gradeo multiplicaría el valor, "guardar" si el mercado está al alza o la venta no compensa ahora.`,
   };
 
@@ -645,7 +699,14 @@ Criterio de recomendación: "vender_lote" si vale poco (≲5), "vender_individua
     mensajes = [promptUsuario, { role: 'assistant', content: respuesta.content }];
   }
   if (respuesta.stop_reason === 'refusal') throw new Error('refusal');
-  return extraerJSON(extraerTextoFinal(respuesta));
+  // Si el modelo no devolvió JSON interpretable, rescatamos el texto crudo
+  // para no perder la búsqueda ya pagada
+  const texto = extraerTextoFinal(respuesta);
+  try {
+    return { precios: extraerJSON(texto), textoCrudo: texto };
+  } catch {
+    return { precios: null, textoCrudo: texto };
+  }
 }
 
 /* ─────────────────────────── Flujo de tasación ─────────────────────────── */
@@ -654,6 +715,9 @@ async function tasar(modelo) {
     abrirConfig();
     return;
   }
+  // En una re-tasación premium, la nueva entrada sustituye a la anterior en el historial
+  const idAnterior = (modelo === MODELO_PREMIUM && estado.resultado) ? estado.resultado.id : null;
+  controladorActual = new AbortController();
   $('badgeModeloCarga').textContent = `Modelo: ${NOMBRES_MODELO[modelo] || modelo}`;
   $('pasoActual').textContent = 'Identificando el coleccionable…';
   mostrar('pantalla-cargando');
@@ -668,12 +732,19 @@ async function tasar(modelo) {
       return;
     }
     $('pasoActual').textContent = 'Buscando precios de venta recientes…';
-    const precios = await buscarPrecios(modelo, ident);
-    estado.resultado = { ident, precios, modelo };
-    guardarEnHistorial(estado.resultado);
-    pintarResultado();
+    const { precios, textoCrudo } = await buscarPrecios(modelo, ident);
+    estado.resultado = { id: Date.now(), ident, precios, textoCrudo, modelo };
+    if (precios) {
+      guardarEnHistorial(estado.resultado, idAnterior);
+      $('inputComparables').value = ident.frase_busqueda;
+    }
+    pintarResultado(estado.fotos.frontal.dataUrl);
     mostrar('pantalla-resultado');
   } catch (err) {
+    if (err.name === 'AbortError') {
+      irAInicio(false); // cancelado por el usuario: conservar fotos, sin error
+      return;
+    }
     if (err.message === 'refusal') {
       mostrarError('No se pudo analizar esta imagen. Prueba con otra foto.', false);
       return;
@@ -684,8 +755,12 @@ async function tasar(modelo) {
       return;
     }
     mostrarError('No se pudo interpretar la respuesta del modelo. Vuelve a intentarlo.', false);
+  } finally {
+    controladorActual = null;
   }
 }
+
+$('btnCancelar').addEventListener('click', () => controladorActual?.abort());
 
 $('btnTasar').addEventListener('click', () => {
   if (!localStorage.getItem(CLAVE_KEY)) {
@@ -695,7 +770,50 @@ $('btnTasar').addEventListener('click', () => {
   tasar(localStorage.getItem(CLAVE_MODELO) || 'claude-haiku-4-5');
 });
 $('btnPremium').addEventListener('click', () => tasar(MODELO_PREMIUM));
-$('btnOtra').addEventListener('click', irAInicio);
+$('btnOtra').addEventListener('click', () => irAInicio(true));
+
+/* ── Compartir resultado (Web Share API con fallback a portapapeles) ── */
+function textoCompartir() {
+  const { ident, precios } = estado.resultado;
+  const titulo = [ident.nombre, ident.anio, ident.marca_set]
+    .filter((x) => x && x !== 'Desconocido').join(' · ');
+  if (!precios) return `${titulo} — tasado con Tasador.`;
+  return `${titulo} — valor estimado ${formatearValor(precios.valor_tipico, precios.moneda)} ` +
+    `(rango ${formatearValor(precios.valor_bajo, precios.moneda)}–${formatearValor(precios.valor_alto, precios.moneda)}). ` +
+    `Recomendación: ${(ETIQUETAS_RECOMENDACION[precios.recomendacion] || precios.recomendacion).replace(/^\S+\s/, '')}. ` +
+    'Tasado con Tasador.';
+}
+
+$('btnCompartir').addEventListener('click', async () => {
+  if (!estado.resultado) return;
+  const texto = textoCompartir();
+  try {
+    let archivos = null;
+    if (estado.fotoMostrada) {
+      const blob = await (await fetch(estado.fotoMostrada)).blob();
+      archivos = [new File([blob], 'tasacion.jpg', { type: 'image/jpeg' })];
+    }
+    if (archivos && navigator.canShare && navigator.canShare({ files: archivos })) {
+      await navigator.share({ files: archivos, text: texto, title: 'Tasador' });
+      return;
+    }
+    if (navigator.share) {
+      await navigator.share({ text: texto, title: 'Tasador' });
+      return;
+    }
+    throw new Error('sin share');
+  } catch (e) {
+    if (e.name === 'AbortError') return; // el usuario cerró el menú de compartir
+    try {
+      await navigator.clipboard.writeText(texto);
+      const btn = $('btnCompartir');
+      btn.textContent = '✓ Resumen copiado';
+      setTimeout(() => { btn.textContent = '📤 Compartir tasación'; }, 2000);
+    } catch {
+      alert(texto);
+    }
+  }
+});
 
 /* ─────────────────────────── Resultado (slab) ─────────────────────────── */
 function formatearValor(n, moneda) {
@@ -711,10 +829,25 @@ function esc(t) {
   return div.innerHTML;
 }
 
-function pintarResultado() {
-  const { ident, precios, modelo } = estado.resultado;
+function pintarResultado(fotoUrl, desdeHistorial = false) {
+  const { ident, precios, textoCrudo, modelo } = estado.resultado;
+  estado.fotoMostrada = fotoUrl;
   const sub = [ident.anio, ident.marca_set, ident.numero !== 'Desconocido' ? `#${ident.numero}` : null]
     .filter((x) => x && x !== 'Desconocido').join(' · ');
+
+  const bloqueValoracion = precios ? `
+        <div class="valoracion">
+          <div class="titulo-val">Valor de venta estimado</div>
+          <div class="valor-tipico">${formatearValor(precios.valor_tipico, precios.moneda)}</div>
+          <div class="rango">Rango: ${formatearValor(precios.valor_bajo, precios.moneda)} – ${formatearValor(precios.valor_alto, precios.moneda)}</div>
+          <div class="chip-recomendacion">${ETIQUETAS_RECOMENDACION[precios.recomendacion] || esc(precios.recomendacion)}</div>
+          <p class="justificacion">${esc(precios.justificacion)}</p>
+        </div>` : `
+        <div class="valoracion">
+          <div class="titulo-val">No se pudo estructurar el precio</div>
+          <p class="justificacion">Esto es lo que encontró el modelo en su búsqueda:</p>
+          <p class="justificacion" style="text-align:left; white-space:pre-wrap;">${esc(textoCrudo || 'Sin respuesta.')}</p>
+        </div>`;
 
   $('contenedorSlab').innerHTML = `
   <div class="slab">
@@ -730,20 +863,14 @@ function pintarResultado() {
         </div>
       </div>
       <div class="slab-cuerpo">
-        <img class="slab-foto" src="${estado.fotos.frontal.dataUrl}" alt="Foto del coleccionable">
+        ${fotoUrl ? `<img class="slab-foto" src="${fotoUrl}" alt="Foto del coleccionable">` : ''}
         <div class="filas-datos">
           <div class="dato"><div class="k">Categoría</div><div class="v">${esc(ident.categoria)}</div></div>
           <div class="dato"><div class="k">Confianza</div><div class="v"><span class="badge ${esc(ident.confianza)}">${esc(ident.confianza)}</span></div></div>
           <div class="dato"><div class="k">Marca / Set</div><div class="v">${esc(ident.marca_set)}</div></div>
           <div class="dato"><div class="k">Modelo usado</div><div class="v">${esc(NOMBRES_MODELO[modelo] || modelo)}</div></div>
         </div>
-        <div class="valoracion">
-          <div class="titulo-val">Valor de venta estimado</div>
-          <div class="valor-tipico">${formatearValor(precios.valor_tipico, precios.moneda)}</div>
-          <div class="rango">Rango: ${formatearValor(precios.valor_bajo, precios.moneda)} – ${formatearValor(precios.valor_alto, precios.moneda)}</div>
-          <div class="chip-recomendacion">${ETIQUETAS_RECOMENDACION[precios.recomendacion] || esc(precios.recomendacion)}</div>
-          <p class="justificacion">${esc(precios.justificacion)}</p>
-        </div>
+        ${bloqueValoracion}
       </div>
     </div>
   </div>`;
@@ -753,7 +880,8 @@ function pintarResultado() {
     <a href="https://www.ebay.com/sch/i.html?_nkw=${frase}&LH_Sold=1&LH_Complete=1" target="_blank" rel="noopener">🛒 Vendidos en eBay</a>
     <a href="https://130point.com/sales/?query=${frase}" target="_blank" rel="noopener">📈 130point</a>`;
 
-  $('btnPremium').hidden = (modelo === MODELO_PREMIUM);
+  // La re-tasación premium necesita las fotos originales: no disponible desde el historial
+  $('btnPremium').hidden = (modelo === MODELO_PREMIUM) || desdeHistorial || !estado.fotos.frontal;
 }
 
 /* ─────────────────────────── Historial ─────────────────────────── */
@@ -761,20 +889,50 @@ function leerHistorial() {
   try { return JSON.parse(localStorage.getItem(CLAVE_HISTORIAL)) || []; } catch { return []; }
 }
 
-function guardarEnHistorial(resultado) {
-  const historial = leerHistorial();
+function persistirHistorial(historial) {
+  // Si localStorage se queda sin sitio, recortar hasta que quepa
+  let lista = historial.slice(0, MAX_HISTORIAL);
+  while (lista.length) {
+    try {
+      localStorage.setItem(CLAVE_HISTORIAL, JSON.stringify(lista));
+      return;
+    } catch {
+      lista = lista.slice(0, Math.floor(lista.length / 2));
+    }
+  }
+  localStorage.removeItem(CLAVE_HISTORIAL);
+}
+
+function guardarEnHistorial(resultado, idAnterior = null) {
+  let historial = leerHistorial();
+  if (idAnterior !== null) {
+    historial = historial.filter((h) => h.id !== idAnterior);
+  }
   historial.unshift({
+    id: resultado.id,
+    ident: resultado.ident,
+    precios: resultado.precios,
+    modelo: resultado.modelo,
+    media: estado.fotos.frontal.media,
     thumb: estado.fotos.frontal.thumb,
     nombre: resultado.ident.nombre,
     detalle: [resultado.ident.anio, resultado.ident.marca_set].filter((x) => x && x !== 'Desconocido').join(' · '),
     valor: Number(resultado.precios.valor_tipico) || 0,
     moneda: resultado.precios.moneda,
     fecha: new Date().toISOString().slice(0, 10),
-    modelo: resultado.modelo,
   });
-  try {
-    localStorage.setItem(CLAVE_HISTORIAL, JSON.stringify(historial.slice(0, MAX_HISTORIAL)));
-  } catch { /* localStorage lleno: no pasa nada, el historial es opcional */ }
+  persistirHistorial(historial);
+}
+
+function reabrirHistorial(entrada) {
+  estado.resultado = {
+    id: entrada.id,
+    ident: entrada.ident,
+    precios: entrada.precios,
+    modelo: entrada.modelo,
+  };
+  pintarResultado(entrada.media || entrada.thumb, true);
+  mostrar('pantalla-resultado');
 }
 
 function pintarHistorial() {
@@ -794,7 +952,7 @@ function pintarHistorial() {
       <span class="total-coleccion">Total: ${textoTotal}</span>
     </div>
     ${historial.map((h) => `
-      <div class="item-historial">
+      <div class="item-historial"${h.ident && h.precios ? ` data-id="${h.id}" style="cursor:pointer;"` : ''}>
         <img src="${h.thumb}" alt="">
         <div>
           <div class="nom">${esc(h.nombre)}</div>
@@ -803,6 +961,14 @@ function pintarHistorial() {
         <div class="val">${formatearValor(h.valor, h.moneda)}</div>
       </div>`).join('')}
     <button class="btn-enlace" id="btnBorrarHistorial">Borrar historial</button>`;
+
+  // Tocar una tasación guardada reabre su slab (las entradas antiguas sin datos completos no son clicables)
+  cont.querySelectorAll('.item-historial[data-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const entrada = leerHistorial().find((h) => String(h.id) === el.dataset.id);
+      if (entrada) reabrirHistorial(entrada);
+    });
+  });
 
   $('btnBorrarHistorial').addEventListener('click', () => {
     if (confirm('¿Borrar todo el historial de tasaciones?')) {

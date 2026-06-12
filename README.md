@@ -41,7 +41,7 @@ La app también funciona **sin clave**: en la sección **"🔎 Buscar comparable
    https://<tu-usuario>.github.io/Tasar/
    ```
 
-6. Abre esa URL en el iPhone y, si quieres, usa **Compartir → Añadir a pantalla de inicio** para tenerla como una app.
+6. Abre esa URL en el iPhone y usa **Compartir → Añadir a pantalla de inicio**: gracias al manifest y al icono incluidos, se instala como una app de verdad (icono dorado propio y a pantalla completa, sin barra de Safari).
 
 ## Consejos para una buena tasación
 
