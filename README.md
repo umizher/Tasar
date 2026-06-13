@@ -1,54 +1,52 @@
-# ⚖️ Tasador
+# 🔬 Pre-Grader
 
-Web app para **tasar coleccionables por foto** desde el móvil: tarjetas deportivas, TCG (Pokémon, Magic, Yu-Gi-Oh…), stickers Panini y más.
+Web app de **pre-tasación de gradeo de tarjetas coleccionables** (deportivas y TCG) desde el móvil.
 
-Haces una foto → la app identifica el artículo (nombre, año, set, número, variante, condición visual) → busca precios de venta recientes en la web (eBay vendidos, 130point) → te muestra una tarjeta tipo *slab* con el **rango de valor estimado** y una recomendación: vender individual, vender en lote, mandar a gradear o guardar.
+Haces una foto del frente (y opcionalmente del reverso) → la IA actúa como **tasador profesional** aplicando los mismos **4 criterios que usan PSA y Beckett** → te devuelve **subgrados**, un **grado estimado** y un **veredicto** de si vale la pena pagar por mandarla a gradear.
+
+## Los 4 criterios
+
+1. **Centrado** — proporción de los bordes. PSA 10 = 55/45 frente y 75/25 reverso; PSA 9 = 60/40; PSA 8 = 65/35.
+2. **Esquinas** — nitidez, blanqueado, redondeo y desgaste.
+3. **Bordes** — astillado, blanqueado y mellas (chips).
+4. **Superficie** — rayones, líneas de impresión, manchas y pérdida de brillo.
+
+> **Regla del eslabón débil:** el grado final NO es el promedio de los subgrados; lo limita el **peor** criterio.
 
 ## Cómo funciona
 
-- Es un **único archivo estático** (`index.html`), sin servidor ni base de datos. No se guarda nada fuera de tu navegador.
-- Usa la **API de Anthropic (Claude)** directamente desde tu navegador, en dos pasos:
-  1. **Identificación**: se envía la foto al modelo con visión y devuelve un JSON con los datos del coleccionable.
-  2. **Tasación**: una segunda llamada con la herramienta de búsqueda web (`web_search`) consulta ventas recientes y devuelve el rango de valor y la recomendación.
-- **Modelos**: por defecto usa el modo económico (Haiku). En ajustes puedes elegir Sonnet u Opus, y en cualquier resultado puedes pulsar *"Volver a tasar con modelo premium"* para repetir la tasación con Opus sin volver a fotografiar.
-- **Extras**: foto del reverso opcional (mejora la identificación), enlaces para verificar los precios con tus propios ojos en eBay y 130point, e historial local de tasaciones con el total de tu colección.
+- Es un **único archivo estático** (`index.html`), sin servidor ni base de datos.
+- Dos zonas de carga: **Frente** (obligatorio) y **Reverso** (opcional). En móvil permite tomar la foto con la cámara.
+- Antes de enviar, la imagen se **redimensiona a máx. 1200 px** en el lado largo con un canvas, para no mandar archivos pesados.
+- Llama a la **API de Anthropic** (`claude-sonnet-4-6`) enviando la imagen como bloque base64 + un prompt en español que pide **solo un JSON** con los subgrados, el grado estimado, los defectos clave y el veredicto.
 
-## ¿Y sin API key?
+## El resultado (estilo etiqueta de slab)
 
-La app también funciona **sin clave**: en la sección **"🔎 Buscar comparables"** escribes la descripción del artículo (jugador o personaje, año, set y número — mejor en inglés) y la app te abre las búsquedas de **ventas reales** en eBay (vendidos), 130point y Cardmarket para que compares precios tú mismo. Lo que sí requiere API key es la tasación automática por foto con IA.
+- **Grado grande** estampado + etiqueta (Gem Mint, NM-MT, etc.).
+- Los **4 subgrados** en fila (se resalta en rojo el peor: el eslabón débil).
+- **Gauge visual del centrado**: barras izquierda/derecha y arriba/abajo con marca al 50 %.
+- **Lista de defectos clave**.
+- **Banner de veredicto** verde (vale la pena) o rojo (no compensa) con el razonamiento, que considera tanto el grado como el valor de mercado.
+
+## Lineamientos editables
+
+Los **criterios de gradeo** que se envían a la IA son **editables** desde ⚙️ Ajustes y se guardan en el `localStorage` de tu navegador. Puedes ajustarlos a tu gusto o restaurar los de fábrica en cualquier momento.
 
 ## 🔑 La API key
 
-1. Crea una cuenta en [console.anthropic.com](https://console.anthropic.com) y añade algo de saldo (cada tasación cuesta céntimos).
+1. Crea una cuenta en [console.anthropic.com](https://console.anthropic.com) y añade saldo.
 2. En **API Keys**, crea una clave (`sk-ant-...`).
 3. Pégala en la pantalla de configuración de la app.
 
-**Seguridad:**
-
-- La clave se guarda **solo en el `localStorage` de tu navegador** y únicamente se envía a `api.anthropic.com`. Nunca está en el código ni en este repositorio.
-- No introduzcas tu clave en ordenadores compartidos o públicos. Puedes cambiarla o borrarla en cualquier momento desde ⚙️ Ajustes.
-- Si crees que tu clave se ha filtrado, revócala en la consola de Anthropic y crea una nueva.
+La clave se guarda **solo en el `localStorage` de tu navegador** y únicamente se envía a `api.anthropic.com`.
 
 ## 🚀 Publicar en GitHub Pages
 
-1. Asegúrate de que `index.html` está en la rama `main` (mergea esta rama si hace falta).
-2. En GitHub, entra en el repositorio → **Settings** → **Pages** (menú lateral izquierdo).
-3. En **Build and deployment** → **Source**, elige **"Deploy from a branch"**.
-4. En **Branch**, selecciona `main` y la carpeta **`/ (root)`**. Pulsa **Save**.
-5. Espera 1–2 minutos. Tu app quedará publicada en:
+1. Asegúrate de que `index.html` está en la rama `main`.
+2. GitHub → repositorio → **Settings** → **Pages**.
+3. **Source**: "Deploy from a branch", rama `main`, carpeta `/ (root)`. **Save**.
+4. Tu app quedará en `https://<tu-usuario>.github.io/Tasar/`.
 
-   ```
-   https://<tu-usuario>.github.io/Tasar/
-   ```
+## ⚠️ Aviso
 
-6. Abre esa URL en el iPhone y usa **Compartir → Añadir a pantalla de inicio**: gracias al manifest y al icono incluidos, se instala como una app de verdad (icono dorado propio y a pantalla completa, sin barra de Safari).
-
-## Consejos para una buena tasación
-
-- Foto con buena luz, enfocada y con el artículo ocupando casi todo el encuadre.
-- Añade la foto del reverso cuando el número o el set estén detrás.
-- La condición es una **estimación visual por foto**: para vender piezas valiosas, verifica los comparables con los enlaces de eBay/130point que aparecen en cada resultado.
-
-## Aviso
-
-Las tasaciones son estimaciones generadas por IA a partir de datos públicos de ventas y pueden contener errores. No constituyen asesoramiento financiero ni una tasación profesional.
+**Estimación por foto. NO sustituye la tasación oficial bajo lupa y magnificación.** Úsalo como filtro para decidir qué cartas vale la pena enviar a gradear. Los subgrados y el grado son una orientación generada por IA y pueden contener errores.
