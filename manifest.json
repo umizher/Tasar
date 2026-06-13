@@ -1,7 +1,7 @@
 {
-  "name": "Tasador",
-  "short_name": "Tasador",
-  "description": "Tasa tus coleccionables por foto: tarjetas deportivas, TCG, stickers Panini y más.",
+  "name": "Pre-Grader",
+  "short_name": "Pre-Grader",
+  "description": "Pre-tasación de gradeo de tarjetas por foto: centrado, esquinas, bordes y superficie con criterio PSA/Beckett.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
